@@ -1,0 +1,73 @@
+# Offline login documentation task. Each step represents one model reply with optional text and tool
+# calls. Tests and demos can replay the sequence. Omit --script for a live model run.
+steps:
+  - text: "I'll search src for the login entry point."
+    tool_calls:
+      - name: search_code
+        args:
+          pattern: login
+          path: src
+
+  - text: "I'll read the route table, login handler, and authentication service together."
+    tool_calls:
+      - name: read_file
+        args:
+          path: src/app.ts
+      - name: read_file
+        args:
+          path: src/routes/login.ts
+      - name: read_file
+        args:
+          path: src/services/auth-service.ts
+
+  - text: "I'll check the password and token helpers, then trace the user lookup to its data source."
+    tool_calls:
+      - name: read_file
+        args:
+          path: src/utils/password.ts
+      - name: read_file
+        args:
+          path: src/utils/token.ts
+      - name: read_file
+        args:
+          path: src/repositories/user-repository.ts
+      - name: read_file
+        args:
+          path: src/db/database.ts
+
+  - text: "I'll check how the middleware validates access to the profile route."
+    tool_calls:
+      - name: read_file
+        args:
+          path: src/middleware/auth-middleware.ts
+
+  - text: "I'll check the workspace status before writing the report."
+    tool_calls:
+      - name: git_status
+
+  - text: "I'll document the login flow and the limitations of this example."
+    tool_calls:
+      - name: write_file
+        args:
+          path: artifacts/login-flow.md
+          content: |
+            # Login flow
+
+            ## Sign-in
+
+            1. `src/app.ts:6` maps `POST /api/login` to `login`. The fixture defines an in-process route table without an HTTP listener.
+            2. The handler reads the email and password at `src/routes/login.ts:4` and returns 400 if either is missing.
+            3. The service calls `findByEmail` at `src/services/auth-service.ts:6`. The repository searches the in-memory users by email (`src/repositories/user-repository.ts:4`, `src/db/database.ts:1`).
+            4. The service checks the user and password at `src/services/auth-service.ts:7`. The route returns 401 for invalid credentials (`src/routes/login.ts:12`).
+            5. On success the service returns an access token and a user with only `id` and `role` (`src/services/auth-service.ts:12`). The route returns 200 (`src/routes/login.ts:11`).
+
+            ## Profile access
+
+            `src/app.ts:7` maps `GET /api/profile` to `profile`. The middleware extracts the bearer token at `src/middleware/auth-middleware.ts:4`.
+            The token lookup checks the current process's sessions at `src/utils/token.ts:11`. An invalid token results in 401 (`src/middleware/auth-middleware.ts:8`).
+
+            ## Fixture limitations
+
+            - `src/utils/password.ts:3` compares the password with a fixed prefix added to the plaintext.
+            - `src/utils/token.ts:6` stores sessions in memory without expiring them.
+  - text: "The login flow and fixture limitations are documented in artifacts/login-flow.md."

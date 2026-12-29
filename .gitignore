@@ -1,0 +1,37 @@
+.DS_Store
+
+# Node dependencies and TypeScript output
+node_modules/
+/dist/
+
+# Python environment and test caches
+/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local credentials and runtime databases
+.env
+.env.*
+!.env.example
+/data/*.db
+/data/*.db-*
+
+# Local RAG runtime and generated indexes
+/rag/.venv/
+/rag/storage/
+/rag/.cache/
+
+# Local long-term memory
+/memory/
+
+# Generated demo evidence, including local copies of earlier recordings
+/fixtures/demos/**/*.png
+/fixtures/demos/**/*.json
+/demos/project-memory/*.png
+/demos/rag/*.png
+/demos/rag/*.json
+/demos/rag/bilingual/results.json
+
+# Generated evaluation reports and prds
+artifacts

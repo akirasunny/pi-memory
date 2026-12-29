@@ -1,0 +1,90 @@
+# Each task defines its workspace, procedure, deliverable, write restrictions, and approval policy.
+#
+# src/tasks.ts interprets these entries. Adding debt_audit required a YAML entry and a decision script
+# without changes to the interpreter.
+#
+# Field names are fixed. Resolve relative paths against config/.
+# display_name appears in the prompt and CLI.
+# match lists literal goal keywords. The first matching task wins. Prefer specific terms to broad words
+# such as “documentation” or “tests”.
+# workspace overrides platform.yaml's sandbox.root.
+# script selects the offline decision script for demos and CI. It may be omitted for live runs.
+# brief supplies task instructions to the system prompt. deliverable supplies the expected output path.
+# test_command configures run_test. Omitting it disables test execution for this task.
+# budget overrides individual runtime limits. deny_write_extra extends sandbox.deny_write.
+# approval fields inherit global HITL defaults when omitted. gate selects calls requiring approval (auto,
+# none, or additional tool names). none records APPROVAL_GATE_OFF. via selects local SQLite or the HTTP
+# graph independently of gate. approvers lists eligible roles. An empty list causes the graph to reject
+# the request.
+tasks:
+  understand:
+    display_name: Code understanding (document the login flow)
+    match: [登录逻辑, 调用链, 代码理解, 说明文档, login flow, login logic, call chain, explain the code]
+    workspace: ../fixtures/1_login_demo
+    script: scripts/understand-login.yaml
+    deliverable: artifacts/login-flow.md
+    brief: |
+      Document the login call chain for a new teammate. The report is the only file you may write.
+      Locate and read each relevant file once. Trace the route, middleware, service, repository, and mock database.
+      Once you have enough evidence, write the report with write_file. Omit details you could not verify.
+      Cite a file and line number for each conclusion. List practices unsuitable for production separately.
+    budget:
+      max_turns: 10
+      max_tool_calls: 100
+    # The documentation task writes one file. Use the tool's confirmation requirement and local approvals
+    # so offline demos and tests can run independently of the HTTP service.
+    approval:
+      gate: auto
+      via: local
+      approvers:
+        - maintainer
+
+  fix_tests:
+    display_name: Test generation and repair (fix failing tests)
+    match: [修复, 失败用例, 补充测试, 缺陷, failing test, fix tests, fix a bug, add tests]
+    workspace: ../fixtures/2_bug_fix/demo-app
+    script: scripts/fix-session-boundary.yaml
+    test_command: ["npm", "test", "--"]
+    deliverable: src/auth/session-policy.ts
+    deny_write_extra:
+      - "tests/**"
+    # Protect existing tests while allowing additions in this subdirectory.
+    allow_write_extra:
+      - "tests/generated/**"
+    brief: |
+      Use the run_test exit code as the sole acceptance criterion. Run the tests for a baseline, then read the failing tests and their implementation.
+      Add coverage for missing cases, repair the source, rerun the suite, and use git_diff to explain the changes.
+      Put new tests under tests/generated/. The sandbox protects existing tests under tests/ from edits.
+      Read each file once and reserve enough tool calls for adding tests, editing the source, and rerunning the suite.
+    budget:
+      max_turns: 10
+      max_tool_calls: 100
+    # This task edits source and runs repository npm scripts. Require review for run_test and let the
+    # graph accept a maintainer or tech_lead. HITL_MODE=disabled overrides via and uses local approvals
+    # when the service is unavailable.
+    approval:
+      gate:
+        - run_test
+      via: http
+      approvers:
+        - maintainer
+        - tech_lead
+
+  debt_audit:
+    display_name: Technical debt audit
+    match: [技术债, 巡检, 遗留标记, technical debt, debt audit, legacy markers]
+    workspace: ../fixtures/1_login_demo
+    script: scripts/debt-audit.yaml
+    deliverable: docs/tech-debt-audit.md
+    brief: |
+      Search once for technical debt markers such as TODO, FIXME, and Demo-only.
+      Write docs/tech-debt-audit.md with each marker's location, original text, and a one-sentence risk assessment.
+      Check git_status once after writing the report. Leave all source files intact.
+    budget:
+      max_turns: 6
+      max_tool_calls: 6
+    # This task searches once and writes a new report. Sandbox write restrictions still apply. Each
+    # skipped approval records APPROVAL_GATE_OFF.
+    approval:
+      gate: none
+      via: local

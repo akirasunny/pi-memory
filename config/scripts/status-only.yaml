@@ -1,0 +1,7 @@
+# Offline pi extension smoke test. Call git_status once, then finish to exercise tool registration.
+steps:
+  - text: "I'll check the repository status."
+    tool_calls:
+      - name: git_status
+        args: {}
+  - text: "The status check is complete. See the git_status result for any pending changes."

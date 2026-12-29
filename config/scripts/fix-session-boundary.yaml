@@ -1,0 +1,48 @@
+# Offline session-expiry repair. Run the baseline, read the failing tests and implementation, apply the
+# patch, rerun the tests, and inspect the diff. The script includes the exact patch for approval.
+steps:
+  - text: "I'll run the tests to identify the failures."
+    tool_calls:
+      - name: run_test
+        args: {}
+
+  - text: "Three failing tests cover session expiration. I'll compare them with the implementation."
+    tool_calls:
+      - name: read_file
+        args:
+          path: tests/session-boundary.test.ts
+      - name: read_file
+        args:
+          path: src/auth/session-policy.ts
+
+  - text: "The code compares calendar dates. I'll compare full timestamps so a session expires at the exact deadline."
+    tool_calls:
+      - name: apply_patch
+        args:
+          path: src/auth/session-policy.ts
+          edits:
+            # Start at the function signature so the YAML block preserves the body indentation
+            # and oldText matches the source exactly.
+            - oldText: |-
+                export function isSessionExpired(session: ExpiringSession, now: Date): boolean {
+                  const expiresOn = session.expiresAt.slice(0, 10);
+                  const currentDay = now.toISOString().slice(0, 10);
+                  return expiresOn < currentDay;
+                }
+              newText: |-
+                export function isSessionExpired(session: ExpiringSession, now: Date): boolean {
+                  return new Date(session.expiresAt).getTime() <= now.getTime();
+                }
+
+  - text: "I'll rerun the tests after applying the approved patch."
+    tool_calls:
+      - name: run_test
+        args: {}
+
+  - text: "I'll check the diff to confirm which lines changed."
+    tool_calls:
+      - name: git_diff
+        args:
+          path: src/auth/session-policy.ts
+
+  - text: "In src/auth/session-policy.ts, the date-only comparison kept sessions valid at and after expiration on the same day. The full timestamp comparison fixes all three failures. The tests are unchanged."

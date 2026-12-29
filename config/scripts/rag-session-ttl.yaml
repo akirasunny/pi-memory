@@ -1,0 +1,12 @@
+# The scripted answer describes the bundled baseline. rag_query uses the configured answer provider. Replay
+# with --decider mock --script and this file.
+steps:
+  - text: "I'll look up the session lifetime and expiration rule in the knowledge base."
+    tool_calls:
+      - name: rag_query
+        args:
+          question: "How many minutes is a login session valid for? Is it valid at the exact expiration time?"
+          mode: hybrid
+          top_k: 3
+
+  - text: "In the bundled baseline, a login session lasts 30 minutes. It expires at the exact deadline because validity requires now < expires_at. See SESSION_TTL_SECONDS and is_session_valid in app/session.py."

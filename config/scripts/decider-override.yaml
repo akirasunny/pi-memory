@@ -1,0 +1,9 @@
+# Caller override demo. Selecting understand normally loads the seven-step understand-login.yaml script.
+# Passing this two-step script with --script replaces that sequence.
+steps:
+  - text: "The --script option overrides the default script for the understand task."
+    tool_calls:
+      - name: read_directory
+        args: {}
+
+  - text: "I listed the workspace directory using the script supplied with --script."

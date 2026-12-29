@@ -1,0 +1,40 @@
+# Offline technical debt audit. Its entry in config/tasks.yaml adds a third task type without
+# task-specific TypeScript.
+steps:
+  - text: "I'll search TypeScript files for TODO, FIXME, and Demo-only markers."
+    tool_calls:
+      - name: search_code
+        args:
+          pattern: TODO|FIXME|Demo-only
+          glob: "**/*.ts"
+          literal: false
+
+  - text: "I found one marker. I'll check the surrounding password code."
+    tool_calls:
+      - name: read_file
+        args:
+          path: src/utils/password.ts
+
+  - text: "I'll write the report. This task uses approval.gate=none and proceeds without a confirmation step."
+    tool_calls:
+      - name: write_file
+        args:
+          path: docs/tech-debt-audit.md
+          content: |
+            # Technical debt audit
+
+            I searched `**/*.ts` for `TODO`, `FIXME`, and `Demo-only`, skipping node_modules, dist, and .git.
+
+            ## Findings
+
+            | Location | Source comment | Risk |
+            | --- | --- | --- |
+            | `src/utils/password.ts:1` | `// Demo-only password check: the stored hash is "hash:" + plain text password.` | Anyone with access to a stored value can read the password by removing the prefix. |
+
+            Use a password hashing library such as Argon2 or bcrypt before adapting this example for production.
+            The scan found no TODO or FIXME markers.
+  - text: "I'll check Git status after writing the report."
+    tool_calls:
+      - name: git_status
+
+  - text: "The audit found one Demo-only marker. See docs/tech-debt-audit.md for the location and risk."
