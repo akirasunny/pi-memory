@@ -3,10 +3,14 @@ set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 consumer=$(mktemp -d)
 trap 'rm -rf "$consumer"' EXIT
+workspace=${1:-"$consumer/workspace"}
+other_workspace=${2:-"$consumer/other"}
+if [[ $# -eq 0 ]]; then mkdir "$workspace" "$other_workspace"; fi
 cd "$consumer"
-export npm_config_cache="$consumer/.npm-cache"
+
 echo '{"private":true,"type":"module"}' > package.json
-echo 'import * as memory from "pi-memory"; console.log(Object.keys(memory));' > consumer.ts
+cp "$root/tests/package/memory-consumer.mts" consumer.ts
+cp -R "$root/fixtures/memory/okf" fixture
 
 npm pack "$root/packages/pi-memory" --pack-destination "$consumer"
 archive=(./*.tgz)
@@ -18,6 +22,10 @@ package/dist/index.js
 package/package.json
 FILES
 diff -u expected actual
-npm install --offline --ignore-scripts --no-audit --no-fund "${archive[0]}"
-"$root/node_modules/.bin/tsc" --strict --module NodeNext --target ES2022 consumer.ts
-node consumer.js
+npm install --prefer-offline --ignore-scripts --no-audit --no-fund "${archive[0]}"
+"$root/node_modules/.bin/tsc" --strict --module NodeNext --target ES2022 --typeRoots "$root/node_modules/@types" --types node consumer.ts
+cd "$workspace"
+node "$consumer/consumer.js" write "$consumer/data" "$other_workspace" "$consumer/fixture"
+diff -r "$root/fixtures/memory/okf" "$consumer/fixture"
+node "$consumer/consumer.js" recall "$consumer/data" "$other_workspace" "$consumer/fixture"
+echo "Verified packed memory API in $PWD"

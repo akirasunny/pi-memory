@@ -1,3 +1,4 @@
+import { MemoryError } from "./memory.js";
 import { Check } from "typebox/value";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import type { Tool, ToolCall } from "@earendil-works/pi-ai";
@@ -509,7 +510,7 @@ export class ToolRuntime {
       }
     }
 
-    const code = lastError instanceof ToolRuntimeError ? lastError.code : "TOOL_EXECUTION_FAILED";
+    const code = lastError instanceof ToolRuntimeError || lastError instanceof MemoryError ? lastError.code : "TOOL_EXECUTION_FAILED";
     const message = lastError instanceof Error ? lastError.message : "Tool execution failed";
     this.store.addAudit({
       eventType: "tool_execution",

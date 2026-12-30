@@ -1,3 +1,4 @@
+import type { MemoryConfig as BundleConfig } from "./memory.js";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parse } from "yaml";
@@ -60,14 +61,7 @@ export interface ApprovalGate {
  * OKF concepts persist across runs outside the workspace. The next run loads their index into its system
  * prompt.
  */
-export interface MemoryConfig {
-  enabled: boolean;
-  /** Absolute OKF bundle path resolved relative to the configuration directory. */
-  bundle: string;
-  /** Maximum number of concepts in the system prompt. */
-  recallLimit: number;
-  /** Maximum characters in the concept digest injected into the system prompt. */
-  recallChars: number;
+export interface MemoryConfig extends BundleConfig {
   /** Require human confirmation for durable memory_remember writes. Defaults to true. */
   requireConfirmation: boolean;
 }
