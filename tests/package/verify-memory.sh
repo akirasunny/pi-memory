@@ -10,7 +10,7 @@ cd "$consumer"
 
 echo '{"private":true,"type":"module"}' > package.json
 cp "$root/tests/package/memory-consumer.mts" consumer.ts
-cp "$root/tests/package/memory-recovery.mjs" .
+cp "$root/tests/package/memory-recovery.mjs" "$root/tests/package/pi-extension.mjs" .
 cp -R "$root/fixtures/memory/okf" fixture
 
 npm pack "$root/packages/pi-memory" --pack-destination "$consumer"
@@ -19,6 +19,8 @@ tar -tzf "${archive[0]}" | LC_ALL=C sort > actual
 cat > expected <<'FILES'
 package/LICENSE
 package/README.md
+package/dist/extension.d.ts
+package/dist/extension.js
 package/dist/index.d.ts
 package/dist/index.js
 package/package.json
@@ -36,4 +38,6 @@ done
 for target in index.md log.md; do
   node "$consumer/memory-recovery.mjs" "$consumer/delete-$target" delete "$target"
 done
+host_url=$(cd "$root" && node --input-type=module -e 'console.log(import.meta.resolve("@earendil-works/pi-coding-agent"))')
+node "$consumer/pi-extension.mjs" "$host_url" "$consumer" "$other_workspace"
 echo "Verified packed memory API in $PWD"

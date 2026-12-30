@@ -32,3 +32,16 @@ different stages. Power-loss durability depends on the filesystem.
 4. An interrupted rename may leave a sibling named `.pi-memory-<UUID>.tmp`.
    Discovery ignores it. After checking the recovered bundle and backup, the
    operator can remove these staging files.
+
+## Pi extension
+
+Pi 0.87.1 discovers the extension through the package manifest. With the
+package installed locally, run `pi -e ./node_modules/pi-memory --memory-digest`
+from the workspace. The flag opts in to sending stored titles, IDs, and short
+descriptions to Pi's selected model on each agent run. The digest includes up
+to 20 complete entries totaling at most 4,000 characters. Full concept bodies
+stay out of the digest. Omitting the flag disables automatic recall.
+
+The default data directory is `~/.local/share/pi-memory`. Pass
+`--memory-data-dir /path/to/data` to share a store with standalone callers of
+`openMemory`. Relative paths resolve against the current Pi workspace.
