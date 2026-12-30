@@ -226,7 +226,7 @@ export class OkfMemory {
         throw new MemoryError("MEMORY_INVALID", "Concept body must be nonempty");
       }
 
-      const id = normalizeId(input.id && input.id.trim() !== "" ? input.id : `concepts/${slugify(input.title)}`);
+      const id = normalizeId(input.id?.trim() || defaultConceptId(input.title));
       const path = this.checkedPath(`${id}.md`);
       this.checkedPath("index.md");
       this.checkedPath("log.md");
@@ -548,6 +548,11 @@ function actorAt(value: unknown): string | undefined {
     if (typeof at === "string") return at;
   }
   return undefined;
+}
+
+/** Derive the bundle-relative ID used when a caller supplies only a title. */
+export function defaultConceptId(title: string): string {
+  return `concepts/${slugify(title)}`;
 }
 
 function slugify(input: string): string {

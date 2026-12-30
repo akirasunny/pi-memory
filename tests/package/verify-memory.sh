@@ -19,6 +19,7 @@ tar -tzf "${archive[0]}" | LC_ALL=C sort > actual
 cat > expected <<'FILES'
 package/LICENSE
 package/README.md
+package/dist/contract.js
 package/dist/extension.d.ts
 package/dist/extension.js
 package/dist/index.d.ts

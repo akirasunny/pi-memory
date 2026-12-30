@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openMemory } from "pi-memory";
 
@@ -16,7 +16,7 @@ const loaded = await discoverAndLoadExtensions(
 assert.deepEqual(loaded.errors, []);
 const ext = loaded.extensions.find(extension => extension.flags.has("memory-digest"));
 assert.ok(ext);
-assert.equal(ext.tools.size, 0);
+assert.deepEqual([...ext.tools.keys()].sort(), ["memory_delete", "memory_recall", "memory_remember"]);
 const original = "Existing Pi prompt including another extension's instructions.";
 async function prompt(cwd) {
   const runner = new ExtensionRunner([ext], loaded.runtime, cwd, SessionManager.inMemory(cwd));
@@ -48,3 +48,71 @@ assert.equal(await prompt(workspace), augmented);
 assert.equal(await prompt(otherWorkspace), original);
 loaded.runtime.flagValues.set("memory-digest", false);
 assert.equal(await prompt(workspace), original);
+
+const toolsDir = join(consumer, "tool-data");
+loaded.runtime.flagValues.set("memory-data-dir", toolsDir);
+const input = { title: "Workspace fact", body: "Original fact", type: "note" };
+const id = "concepts/workspace-fact";
+const toolsMemory = openMemory({ workspace, dataDir: toolsDir });
+function execute(extension, name, args, confirm, signal, cwd = workspace) {
+  return extension.tools.get(name).definition.execute("test-call", args, signal, undefined, {
+    cwd, hasUI: Boolean(confirm), ui: confirm && { confirm },
+  });
+}
+const deny = async () => false;
+const allow = async () => true;
+await assert.rejects(execute(ext, "memory_remember", input), /confirmation required/);
+await execute(ext, "memory_remember", input, deny);
+assert.equal(existsSync(toolsDir), false);
+for (const [name, args] of [
+  ["memory_remember", { ...input, id: "~/escape" }],
+  ["memory_delete", { id: "../escape" }],
+  ["memory_recall", { id: "/escape" }],
+]) {
+  await assert.rejects(execute(ext, name, args, allow), /CONTRACT_MEMORY_ID_ESCAPE/);
+}
+await execute(ext, "memory_remember", input, async (title, message) => {
+  const preview = JSON.parse(message);
+  assert.match(title, /Create/);
+  assert.equal(preview.workspace, workspace);
+  assert.equal(preview.conceptId, id);
+  assert.equal(preview.before, null);
+  assert.equal(preview.after.body, input.body);
+  return true;
+});
+const second = await discoverAndLoadExtensions(
+  [join(consumer, "node_modules/pi-memory")], workspace, join(consumer, "agent"),
+);
+assert.deepEqual(second.errors, []);
+second.runtime.flagValues.set("memory-data-dir", toolsDir);
+const reopened = second.extensions.find(extension => extension.tools.has("memory_recall"));
+const recall = await execute(reopened, "memory_recall", { id });
+assert.equal(JSON.parse(recall.content[0].text).body.trim(), input.body);
+const isolated = await execute(reopened, "memory_recall", { query: "fact" }, undefined, undefined, otherWorkspace);
+assert.deepEqual(JSON.parse(isolated.content[0].text), []);
+function bundleContents() {
+  return [id + ".md", "index.md", "log.md"].map(file => readFileSync(join(toolsMemory.bundle, file)));
+}
+const originalFiles = bundleContents();
+await execute(reopened, "memory_remember", { ...input, body: "Denied edit" }, deny);
+await execute(reopened, "memory_delete", { id }, deny);
+await assert.rejects(execute(reopened, "memory_delete", { id }), /confirmation required/);
+const controller = new AbortController();
+await assert.rejects(execute(reopened, "memory_delete", { id }, async (_title, _message, options) => {
+  assert.equal(options.signal, controller.signal);
+  controller.abort();
+  return true;
+}, controller.signal), { name: "AbortError" });
+assert.deepEqual(bundleContents(), originalFiles);
+await assert.rejects(execute(reopened, "memory_delete", { id }, async () => {
+  await execute(reopened, "memory_remember", { ...input, body: "Approved edit" }, allow);
+  return true;
+}), /changed during confirmation/);
+await execute(reopened, "memory_delete", { id }, async (title, message) => {
+  assert.match(title, /Delete/);
+  assert.equal(JSON.parse(message).before.body.trim(), "Approved edit");
+  assert.equal(JSON.parse(message).after, null);
+  return true;
+});
+assert.deepEqual(toolsMemory.list(), []);
+assert.ok(toolsMemory.validate().ok);

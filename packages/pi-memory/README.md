@@ -45,3 +45,13 @@ stay out of the digest. Omitting the flag disables automatic recall.
 The default data directory is `~/.local/share/pi-memory`. Pass
 `--memory-data-dir /path/to/data` to share a store with standalone callers of
 `openMemory`. Relative paths resolve against the current Pi workspace.
+
+Pi also registers three tools for the current workspace. `memory_recall` reads
+a concept by ID or searches summaries, including in headless sessions. Explicit
+recall returns the result to the host model even when automatic recall is off.
+
+`memory_remember` creates or replaces a concept. `memory_delete` removes one.
+Both show the workspace, bundle, concept ID, existing contents and proposed
+replacement or deletion in Pi's confirmation dialog. Closing or declining the
+dialog leaves the bundle unchanged. Mutations require an interactive decision
+and a fresh review if the concept changes while the dialog is open.
