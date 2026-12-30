@@ -1,6 +1,6 @@
 # Sources and dependencies
 
-The project owner confirmed the [2027 MIT notice](LICENSE) under the name pi-with-rag-memory and permission to distribute the included course-derived code, exercises and examples under MIT.
+The project owner confirmed the [2027 MIT notice](LICENSE) under the name pi-memory and permission to distribute the included course-derived code, exercises and examples under MIT.
 
 ## Included materials
 
