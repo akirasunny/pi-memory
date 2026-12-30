@@ -34,6 +34,7 @@ export interface BuildPlatformOptions {
   goal?: string;
 }
 
+/** Assemble the governed host and bind its memory tools to the selected workspace. */
 export async function buildPlatform(options: BuildPlatformOptions = {}): Promise<Platform> {
   const loaded = loadConfig(options.configPath);
   const selected = resolveTask(loaded, { taskId: options.task, goal: options.goal });

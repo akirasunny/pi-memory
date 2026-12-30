@@ -20,6 +20,7 @@ if (child) {
     if (basename(destination) === boundary) process.exit(73);
     rename(source, destination);
   };
+  // Propagate the injected rename to the named node:fs import already held by the library.
   syncBuiltinESMExports();
   if (operation === "delete") memory.delete(id);
   else memory.remember(updated);

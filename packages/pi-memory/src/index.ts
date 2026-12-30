@@ -12,6 +12,7 @@ export interface MemoryConfig {
 export type MemoryErrorCode = "MEMORY_INVALID" | "MEMORY_PATH_ESCAPE" | "MEMORY_NOT_FOUND"
   | "MEMORY_BUSY" | "MEMORY_CORRUPT" | "MEMORY_DISABLED" | "MEMORY_STORAGE";
 
+/** Bundle operation failure. Callers can branch on the stable code and inspect cause for native I/O details. */
 export class MemoryError extends Error {
   constructor(readonly code: MemoryErrorCode, message: string, options?: ErrorOptions) {
     super(message, options);
@@ -50,8 +51,10 @@ function replaceFile(path: string, content: string): void {
 
 const activeWrites = new Set<string>();
 
+/** Derive the workspace storage key from its canonical absolute path. */
 export function workspaceKey(workspace: string): string {
   const path = resolve(workspace);
+  // A new bundle may have missing parents. Resolve symlinks in the existing prefix so its key survives creation.
   let ancestor = path;
   while (!existsSync(ancestor) && dirname(ancestor) !== ancestor) ancestor = dirname(ancestor);
   const canonical = resolve(realpathSync.native(ancestor), relative(ancestor, path));
@@ -65,6 +68,7 @@ export interface OpenMemoryOptions {
   bundle?: string;
 }
 
+/** Open a synchronous handle. The first write creates the bundle on disk. */
 export function openMemory({ workspace, dataDir, bundle }: OpenMemoryOptions): OkfMemory {
   return new OkfMemory({
     enabled: true,
@@ -137,10 +141,12 @@ export interface MemoryValidation {
 export class OkfMemory {
   readonly bundle: string;
 
+  /** Bind the handle to the configured path without creating or migrating any files. */
   constructor(private readonly config: MemoryConfig) {
     this.bundle = resolve(config.bundle);
   }
 
+  /** Whether this handle permits recall and mutation. */
   get enabled(): boolean {
     return this.config.enabled;
   }
@@ -237,6 +243,7 @@ export class OkfMemory {
       frontmatter.generated = { by: input.generatedBy, at: input.at ?? new Date().toISOString() };
 
       mkdirSync(dirname(path), { recursive: true });
+      // Recovery rebuilds the index from surviving concepts, so commit the concept before its derived metadata.
       replaceFile(path, renderConcept(frontmatter, input.body));
       this.rebuildIndex();
       this.appendLog(`* **${created ? "Creation" : "Update"}**: [${frontmatter.title}](/${id}.md)（${frontmatter.type}）`);
@@ -244,6 +251,7 @@ export class OkfMemory {
     });
   }
 
+  /** Remove an existing concept, rebuild the index, and record the deletion in the change log. */
   delete(id: string): void {
     return this.mutate(() => {
       const concept = this.read(id);
@@ -463,7 +471,7 @@ export class OkfMemory {
   }
 }
 
-/** Validate the relative path before removing an optional Markdown suffix. */
+/** Return a bundle-relative concept ID without its optional Markdown suffix. Reject traversal and reserved names. */
 export function normalizeId(id: string): string {
   const raw = id.trim();
   const normalized = raw.replace(/\/+$/, "").replace(/\.md$/i, "");
@@ -501,6 +509,7 @@ function validateLog(content: string): string[] {
   return errors;
 }
 
+/** Split Markdown into YAML metadata and body. Plain Markdown keeps its original body; malformed metadata sets error. */
 export function parseFrontmatter(raw: string): {
   frontmatter: Record<string, unknown> | null;
   body: string;
