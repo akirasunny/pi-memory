@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, win32 } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 export interface MemoryConfig {
@@ -10,7 +10,7 @@ export interface MemoryConfig {
 }
 
 export type MemoryErrorCode = "MEMORY_INVALID" | "MEMORY_PATH_ESCAPE" | "MEMORY_NOT_FOUND"
-  | "MEMORY_CORRUPT" | "MEMORY_DISABLED" | "MEMORY_STORAGE";
+  | "MEMORY_BUSY" | "MEMORY_CORRUPT" | "MEMORY_DISABLED" | "MEMORY_STORAGE";
 
 export class MemoryError extends Error {
   constructor(readonly code: MemoryErrorCode, message: string, options?: ErrorOptions) {
@@ -31,9 +31,30 @@ function storageOperation<T>(operation: () => T): T {
   }
 }
 
+// A temporary file in the same directory shares the destination filesystem.
+function replaceFile(path: string, content: string): void {
+  const temporary = join(dirname(path), `.pi-memory-${randomUUID()}.tmp`);
+  const mode = lstatSync(path, { throwIfNoEntry: false })?.mode ?? 0o600;
+  const fd = openSync(temporary, "wx", mode & 0o777);
+  try {
+    try {
+      writeFileSync(fd, content, "utf8");
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(temporary, path);
+  } finally {
+    if (existsSync(temporary)) unlinkSync(temporary);
+  }
+}
+
+const activeWrites = new Set<string>();
+
 export function workspaceKey(workspace: string): string {
   const path = resolve(workspace);
-  const canonical = existsSync(path) ? realpathSync.native(path) : path;
+  let ancestor = path;
+  while (!existsSync(ancestor) && dirname(ancestor) !== ancestor) ancestor = dirname(ancestor);
+  const canonical = resolve(realpathSync.native(ancestor), relative(ancestor, path));
   return createHash("sha256").update(canonical).digest("hex");
 }
 
@@ -187,7 +208,7 @@ export class OkfMemory {
 
   /** Create or update a concept and synchronize index.md and log.md. */
   remember(input: RememberInput): { id: string; path: string; created: boolean } {
-    return storageOperation(() => {
+    return this.mutate(() => {
       this.assertEnabled();
       if (!input.type || input.type.trim() === "") {
         throw new MemoryError("MEMORY_INVALID", "OKF concept type must be nonempty");
@@ -216,21 +237,21 @@ export class OkfMemory {
       frontmatter.generated = { by: input.generatedBy, at: input.at ?? new Date().toISOString() };
 
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, renderConcept(frontmatter, input.body), "utf8");
+      replaceFile(path, renderConcept(frontmatter, input.body));
       this.rebuildIndex();
-      this.appendLog(created ? "Creation" : "Update", id, String(frontmatter.title), String(frontmatter.type));
+      this.appendLog(`* **${created ? "Creation" : "Update"}**: [${frontmatter.title}](/${id}.md)（${frontmatter.type}）`);
       return { id, path, created };
     });
   }
 
   delete(id: string): void {
-    return storageOperation(() => {
+    return this.mutate(() => {
       const concept = this.read(id);
       this.checkedPath("index.md");
       this.checkedPath("log.md");
       unlinkSync(concept.path);
       this.rebuildIndex();
-      this.appendLog("Deletion", concept.id, concept.title, concept.type);
+      this.appendLog(`* **Deletion**: [${concept.title}](/${concept.id}.md)（${concept.type}）`);
     });
   }
 
@@ -297,6 +318,36 @@ export class OkfMemory {
     });
   }
 
+  /** Rebuild discovery metadata from surviving concepts and record a possible history gap. */
+  recover(): MemoryValidation {
+    return this.mutate(() => {
+      this.assertEnabled();
+      this.checkedPath("index.md");
+      this.checkedPath("log.md");
+      if (!existsSync(this.bundle)) return this.validate();
+      this.rebuildIndex();
+      this.appendLog("* **Recovery**: Rebuilt the index from surviving concepts. Change history may be incomplete.");
+      return this.validate();
+    });
+  }
+
+  private mutate<T>(operation: () => T): T {
+    return storageOperation(() => {
+      // Calls are synchronous. Guard against nested calls through another handle
+      // (for example, a getter on a caller-supplied RememberInput).
+      const key = workspaceKey(this.bundle);
+      if (activeWrites.has(key)) {
+        throw new MemoryError("MEMORY_BUSY", "A write to this bundle is already in progress");
+      }
+      activeWrites.add(key);
+      try {
+        return operation();
+      } finally {
+        activeWrites.delete(key);
+      }
+    });
+  }
+
   /** Rebuild the root index by type with bundle-relative links. */
   private rebuildIndex(): void {
     const concepts = this.list();
@@ -321,14 +372,13 @@ export class OkfMemory {
       "",
       ...(sections.length ? sections : ["* [Change log](/log.md)"]),
     ].join("\n");
-    writeFileSync(join(this.bundle, "index.md"), `---\nokf_version: "0.2"\n---\n\n${body}\n`, "utf8");
+    replaceFile(join(this.bundle, "index.md"), `---\nokf_version: "0.2"\n---\n\n${body}\n`);
   }
 
   /** Append a log entry under its date, keeping the newest date group first. */
-  private appendLog(action: string, id: string, title: string, type: string): void {
+  private appendLog(entry: string): void {
     const path = join(this.bundle, "log.md");
     const today = new Date().toISOString().slice(0, 10);
-    const entry = `* **${action}**: [${title}](/${id}.md)（${type}）`;
     const existing = existsSync(path) ? readFileSync(path, "utf8") : "";
     const lines = existing.split("\n");
     const titleIndex = lines.findIndex((line) => /^#\s+\S+/.test(line));
@@ -340,7 +390,7 @@ export class OkfMemory {
     const start = position < 0 ? rest.length : position;
     const remaining = rest[start]?.trim() === heading ? rest.slice(start + 1) : rest.slice(start);
     const next = [...head, ...rest.slice(0, start), "", heading, "", entry, ...remaining];
-    writeFileSync(path, `${next.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n`, "utf8");
+    replaceFile(path, `${next.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n`);
   }
 
   /** Check each component from the bundle root, including dangling symlinks. */

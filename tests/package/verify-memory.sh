@@ -10,6 +10,7 @@ cd "$consumer"
 
 echo '{"private":true,"type":"module"}' > package.json
 cp "$root/tests/package/memory-consumer.mts" consumer.ts
+cp "$root/tests/package/memory-recovery.mjs" .
 cp -R "$root/fixtures/memory/okf" fixture
 
 npm pack "$root/packages/pi-memory" --pack-destination "$consumer"
@@ -17,6 +18,7 @@ archive=(./*.tgz)
 tar -tzf "${archive[0]}" | LC_ALL=C sort > actual
 cat > expected <<'FILES'
 package/LICENSE
+package/README.md
 package/dist/index.d.ts
 package/dist/index.js
 package/package.json
@@ -28,4 +30,10 @@ cd "$workspace"
 node "$consumer/consumer.js" write "$consumer/data" "$other_workspace" "$consumer/fixture"
 diff -r "$root/fixtures/memory/okf" "$consumer/fixture"
 node "$consumer/consumer.js" recall "$consumer/data" "$other_workspace" "$consumer/fixture"
+for target in recovery-test.md index.md log.md; do
+  node "$consumer/memory-recovery.mjs" "$consumer/update-$target" update "$target"
+done
+for target in index.md log.md; do
+  node "$consumer/memory-recovery.mjs" "$consumer/delete-$target" delete "$target"
+done
 echo "Verified packed memory API in $PWD"
