@@ -1,5 +1,4 @@
 import type { ExecutionContext } from "./domain.js";
-import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { verifyContracts } from "./contract.js";
 import { loadConfig, type PlatformConfig } from "./config.js";
@@ -8,7 +7,7 @@ import { ToolRegistry } from "./registry.js";
 import { Sandbox } from "./sandbox.js";
 import { ToolRuntime } from "./runtime.js";
 import { createHitlGateway } from "./hitl/client.js";
-import { OkfMemory } from "./memory.js";
+import { OkfMemory, workspaceKey } from "./memory.js";
 import { PlatformStore } from "./store.js";
 import { createRepoTools } from "./tools/index.js";
 import { createMemoryTools } from "./tools/memory.js";
@@ -35,6 +34,7 @@ export interface BuildPlatformOptions {
   goal?: string;
 }
 
+/** Assemble the governed host and bind its memory tools to the selected workspace. */
 export async function buildPlatform(options: BuildPlatformOptions = {}): Promise<Platform> {
   const loaded = loadConfig(options.configPath);
   const selected = resolveTask(loaded, { taskId: options.task, goal: options.goal });
@@ -50,7 +50,7 @@ export async function buildPlatform(options: BuildPlatformOptions = {}): Promise
   // The configured default workspace owns the original bundle. Other workspaces use sibling bundles to
   // isolate project indexes.
   const original = new Sandbox(loaded.sandbox).root;
-  const projectId = createHash("sha256").update(sandbox.root).digest("hex");
+  const projectId = workspaceKey(sandbox.root);
   const bundle = sandbox.root === original ? config.memory.bundle : `${config.memory.bundle}-${projectId}`;
   const memory = new OkfMemory({ ...config.memory, bundle });
   config.sandbox.root = sandbox.root;

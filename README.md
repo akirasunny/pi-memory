@@ -1,6 +1,6 @@
 # pi-memory
 
-Project memory and hybrid retrieval for Pi. This initial release is a TypeScript codebase agent you can run from source. A standalone memory library and Pi extension are on the [roadmap](ROADMAP.md).
+Project memory and hybrid retrieval for Pi. This initial release is a TypeScript codebase agent you can run from source. The [standalone memory preview](packages/pi-memory/README.md) provides a Node.js library and a Pi extension.
 
 Give it a repository and a goal, and it can inspect files, propose edits, run tests, and report what it found. Each tool call goes through argument validation, role permissions, and the applicable approval policy. SQLite stores the audit trail so you can trace an answer back to the actions that produced it.
 

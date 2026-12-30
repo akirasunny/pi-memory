@@ -1,3 +1,4 @@
+import { memoryIdMustStayInsideBundle } from "../packages/pi-memory/src/contract.js";
 import type { ExecutionContext, RegisteredTool } from "./domain.js";
 
 /**
@@ -112,20 +113,6 @@ function ragQuestionMustNotBeBlank(): ContractRule {
     why: "An empty question could start query.py and consume a model call without retrieving useful evidence.",
     violated: (args) => typeof args.question === "string" && args.question.trim() === "",
     message: () => `question contains only whitespace. Supply a natural-language question and retry.`,
-  };
-}
-
-/** Require a concept ID relative to the memory bundle. */
-function memoryIdMustStayInsideBundle(): ContractRule {
-  return {
-    code: "CONTRACT_MEMORY_ID_ESCAPE",
-    fields: ["id"],
-    why: "Concept IDs are relative to the memory bundle. Absolute paths and parent traversal are invalid.",
-    violated: (args) =>
-      typeof args.id === "string" && (isAbsoluteInput(args.id) || args.id.split(/[\\/]/).includes("..")),
-    message: (args) =>
-      `id=${String(args.id)} is not a bundle-relative concept ID. Use a relative ID such as concepts/xxx` +
-      ` without a leading / or .. component. Leave all other fields unchanged and retry.`,
   };
 }
 

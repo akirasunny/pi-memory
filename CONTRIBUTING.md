@@ -28,3 +28,19 @@ The bug-fix fixture intentionally starts with failing tests. Use `npm run cli --
 - Use synthetic fixtures. Keep credentials, local paths, memory, audit databases, generated reports and model files out of commits. Check `git status --short` and `git diff --cached` before submitting.
 - Include the source and license of new third-party materials in [ATTRIBUTION.md](ATTRIBUTION.md). Submit only work you can contribute under the [MIT license](LICENSE).
 - For a change to a script, replay the affected task and check the generated report against its source files. When changing retrieval behavior, check both English and Chinese queries.
+
+## Memory preview release
+
+The repository owner, **@akirasunny**, owns the package name/version decision,
+review of the macOS and Linux CI runs, and the decision to publish the reviewed
+tarball. Pack from `packages/pi-memory`. The root manifest belongs to the private
+application. The [package quickstart](packages/pi-memory/README.md) covers a
+local installation, upgrade, and rollback.
+
+Run `bash tests/package/verify-memory.sh` from the root to compare every
+tarball entry against the distribution allowlist and exercise the installed
+package in a temporary consumer. To rehearse a downgrade as well, set
+`PI_MEMORY_PREVIOUS_TARBALL` to the absolute path of a retained compatible
+tarball with a different version. The verification writes a synthetic fact
+with the candidate, reinstalls the previous package, and checks the fact and
+bundle in a fresh Node process.

@@ -3,6 +3,7 @@
 # Node dependencies and TypeScript output
 node_modules/
 /dist/
+/packages/pi-memory/dist/
 
 # Python environment and test caches
 /.venv/
@@ -35,3 +36,4 @@ __pycache__/
 
 # Generated evaluation reports and prds
 artifacts
+prd
