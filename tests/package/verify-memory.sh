@@ -17,6 +17,7 @@ npm pack "$root/packages/pi-memory" --pack-destination "$consumer"
 archive=(./*.tgz)
 tar -tzf "${archive[0]}" | LC_ALL=C sort > actual
 cat > expected <<'FILES'
+package/CHANGELOG.md
 package/LICENSE
 package/README.md
 package/dist/contract.js
@@ -41,4 +42,24 @@ for target in index.md log.md; do
 done
 host_url=$(cd "$root" && node --input-type=module -e 'console.log(import.meta.resolve("@earendil-works/pi-coding-agent"))')
 node "$consumer/pi-extension.mjs" "$host_url" "$consumer" "$other_workspace"
-echo "Verified packed memory API in $PWD"
+if [[ -n ${PI_MEMORY_PREVIOUS_TARBALL:-} ]]; then
+  cd "$consumer"
+  candidate_version=$(node -p 'require("./node_modules/pi-memory/package.json").version')
+  node --input-type=module <<'JS'
+import { openMemory } from "pi-memory";
+const memory = openMemory({ workspace: process.cwd(), dataDir: "./rollback-data" });
+memory.remember({ id: "rollback", title: "Rollback", type: "note", body: "Candidate fact", generatedBy: "verification" });
+JS
+  npm install --ignore-scripts --no-audit --no-fund "$PI_MEMORY_PREVIOUS_TARBALL"
+  previous_version=$(node -p 'require("./node_modules/pi-memory/package.json").version')
+  [[ "$previous_version" != "$candidate_version" ]]
+  node --input-type=module <<'JS'
+import assert from "node:assert/strict";
+import { openMemory } from "pi-memory";
+const memory = openMemory({ workspace: process.cwd(), dataDir: "./rollback-data" });
+assert.equal(memory.read("rollback").body.trim(), "Candidate fact");
+assert.ok(memory.validate().ok);
+JS
+  echo "Verified rollback from $candidate_version to $previous_version"
+fi
+echo "Verified packed memory API in $workspace"

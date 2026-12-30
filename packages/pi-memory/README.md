@@ -1,4 +1,45 @@
-# Workspace memory storage
+# Pi memory preview
+
+## Quickstart from a checkout
+
+Use Node.js 22.19 or later on macOS or Linux. From the repository root, build
+a tarball and install it in a disposable project:
+
+```sh
+npm ci
+demo=$(mktemp -d)
+npm pack ./packages/pi-memory --pack-destination "$demo"
+cd "$demo"
+npm init -y
+npm install ./pi-memory-0.1.0-preview.0.tgz
+node --input-type=module <<'JS'
+import { openMemory } from "pi-memory";
+
+const memory = openMemory({ workspace: process.cwd(), dataDir: "./memory-data" });
+const { id } = memory.remember({
+  title: "Test command", type: "note", body: "Run npm test.", generatedBy: "quickstart"
+});
+console.log(memory.read(id).body.trim()); // Run npm test.
+console.log(memory.bundle);              // Directory containing this workspace's files
+JS
+```
+
+To recall that entry with Pi 0.87.1, stay in the demo directory and run
+`pi -e ./node_modules/pi-memory --memory-data-dir ./memory-data`. Ask Pi to
+recall the test command. An explicit recall can send the entry to the selected
+model provider. Add `--memory-digest` to include summaries automatically.
+
+## Storage and deletion
+
+The data directory contains a bundle for each canonical workspace path. Each
+bundle contains Markdown concept files, an index, and a dated change log.
+`memory.delete(id)` or Pi's confirmed `memory_delete` removes the concept and
+its index entry. The log retains the title and ID as deletion history. To
+remove all local memory for one workspace, stop its writers, inspect the exact
+path reported by `memory.bundle`, and remove that bundle directory, including
+its log. Handle any backups and Pi session copies separately. Deleting local
+memory cannot retract content already sent to a model provider.
+
 
 `openMemory({ workspace, dataDir, bundle? })` opens a local Markdown bundle. Pass
 an explicit `bundle` to open an existing OKF directory. Opening a handle is
@@ -55,3 +96,20 @@ Both show the workspace, bundle, concept ID, existing contents and proposed
 replacement or deletion in Pi's confirmation dialog. Closing or declining the
 dialog leaves the bundle unchanged. Mutations require an interactive decision
 and a fresh review if the concept changes while the dialog is open.
+
+
+## Upgrade and rollback
+
+Keep the previous tarball and copy each affected bundle while writers are
+stopped. Install the new tarball in the same consumer project and restart Pi
+with the same workspace and data directory. Moving the workspace changes its
+default bundle key. Existing source-agent users can open an original bundle
+from Node with `openMemory({ workspace, dataDir, bundle: existingPath })`.
+To use it with Pi, copy the stopped bundle to the path reported by
+`openMemory({ workspace, dataDir }).bundle` in an empty destination.
+
+To roll back, stop Pi, run `npm install /absolute/path/to/previous.tgz` in the
+consumer project, restart, and verify a known concept and `memory.validate()`.
+The local development build and this preview use the same storage format.
+If a future release changes the format, restore the matching backup before
+resuming writes. See the [changelog](CHANGELOG.md).
